@@ -25,6 +25,9 @@ Running list of open problems. Add new ones as they're found; when one is fixed,
   which fails the grade. Needs a retry with backoff, or a catalog copy bundled with the server.
 
 ### Data and state
+- **First dashboard load can take ~25s with 10+ ToS;DR apps** (2026-12-04). ToS;DR allows about
+  5 uncached requests per 10s, so rows fill in a few at a time. Fix: save each service's detail
+  (trimmed to the fields used) in storage and show it at once, refreshing in the background.
 - **Breach coverage is partial** (2026-11-24). Have I Been Pwned only lists breaches whose data
   leaked publicly (~1,050), so big disclosed breaches are missing (Equifax, Marriott, Capital One,
   T-Mobile, 23andMe). A second source from disclosures (state AG notices, HHS portal, news) would
@@ -47,6 +50,10 @@ Running list of open problems. Add new ones as they're found; when one is fixed,
   palette.
 
 ## Fixed
+- 2026-12-04 `247ece9`: dashboard rows stuck on "Loading…" and red-flag/exposure totals too
+  low, mostly on phones. ToS;DR answers 429 after ~5 uncached requests per 10s; failed loads
+  returned null and were never retried. The client now queues requests, pauses on 429 and
+  retries, shares duplicate requests; rows that still fail say "pull to retry".
 - 2026-11-22 `537f31b`: Flipkart's policies weren't found: its footer links are drawn by
   JavaScript, the standard guessed paths 404, and headless Chrome timed out on the heavy
   homepage. Added more guessed paths (/pages/privacypolicy, /pages/terms, Shopify's

@@ -81,7 +81,33 @@ export class TosdrApiError extends Error {
   }
 }
 
-async function fetchJson<T>(path: string): Promise<T> {
+// The API rate-limits uncached requests: measured 2026-12-04, about 5 per
+// 10-second window per client, then 429 (its X-RateLimit-Reset: 2 header
+// understates the wait). CDN cache hits don't count. A dashboard with ten
+// apps asks for ten services at once, so requests go out one at a time, and
+// a 429 pauses the whole queue until the window resets, then retries.
+const MIN_SPACING_MS = 300;
+const RATE_LIMIT_PAUSE_MS = 5000;
+const MAX_RETRIES = 8;
+let queue: Promise<unknown> = Promise.resolve();
+let nextStart = 0;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function throttled<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(async () => {
+    const gap = nextStart - Date.now();
+    if (gap > 0) {
+      await wait(gap);
+    }
+    nextStart = Date.now() + MIN_SPACING_MS;
+    return task();
+  });
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function fetchOnce<T>(path: string): Promise<{ data?: T; retryAfterMs?: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -89,10 +115,14 @@ async function fetchJson<T>(path: string): Promise<T> {
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
+    if (res.status === 429) {
+      const retryAfter = Number(res.headers.get('retry-after'));
+      return { retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : RATE_LIMIT_PAUSE_MS };
+    }
     if (!res.ok) {
       throw new TosdrApiError(`ToS;DR API ${res.status} for ${path}`, res.status);
     }
-    return (await res.json()) as T;
+    return { data: (await res.json()) as T };
   } catch (err) {
     if (err instanceof TosdrApiError) {
       throw err;
@@ -103,6 +133,25 @@ async function fetchJson<T>(path: string): Promise<T> {
     );
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function fetchJson<T>(path: string): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const { data, retryAfterMs } = await throttled(async () => {
+      const result = await fetchOnce<T>(path);
+      if (result.retryAfterMs !== undefined) {
+        // Hold every queued request, not just this one.
+        nextStart = Math.max(nextStart, Date.now() + result.retryAfterMs);
+      }
+      return result;
+    });
+    if (retryAfterMs === undefined) {
+      return data as T;
+    }
+    if (attempt >= MAX_RETRIES) {
+      throw new TosdrApiError(`ToS;DR API 429 for ${path}`, 429);
+    }
   }
 }
 
@@ -123,7 +172,21 @@ export async function searchServices(query: string): Promise<TosdrSearchService[
  * The v3 endpoint returns the service object directly; older wrapped
  * shapes ({ parameters: {...} }) are unwrapped defensively.
  */
-export async function getService(serviceId: number): Promise<TosdrServiceDetail> {
+const inFlight = new Map<number, Promise<TosdrServiceDetail>>();
+
+export function getService(serviceId: number): Promise<TosdrServiceDetail> {
+  // The dashboard, detail screen and change feed can ask for the same
+  // service at once; share one request.
+  const existing = inFlight.get(serviceId);
+  if (existing) {
+    return existing;
+  }
+  const request = loadService(serviceId).finally(() => inFlight.delete(serviceId));
+  inFlight.set(serviceId, request);
+  return request;
+}
+
+async function loadService(serviceId: number): Promise<TosdrServiceDetail> {
   const data = await fetchJson<Record<string, unknown>>(`/service/v3?id=${serviceId}`);
   const raw = (data.parameters ?? data) as unknown as TosdrServiceDetail;
   if (!raw || typeof raw.id !== 'number' || !Array.isArray(raw.points)) {

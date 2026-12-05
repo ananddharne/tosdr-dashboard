@@ -27,6 +27,7 @@ export default function DashboardScreen(): React.JSX.Element {
   const ghostPress = useGhostPress();
   const rowPress = useRowPress();
   const [details, setDetails] = useState<Record<number, TosdrServiceDetail>>({});
+  const [failedDetails, setFailedDetails] = useState<Record<number, true>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<string | null>(null);
   const [page, setPage] = useState(0);
@@ -61,8 +62,12 @@ export default function DashboardScreen(): React.JSX.Element {
     for (const follow of store.follows) {
       if (follow.source === 'tosdr' && follow.serviceId !== null && !details[follow.serviceId]) {
         const detail = await store.getServiceDetail(follow.serviceId);
+        const id = follow.serviceId;
         if (detail) {
-          setDetails((prev) => ({ ...prev, [follow.serviceId as number]: detail }));
+          setDetails((prev) => ({ ...prev, [id]: detail }));
+          setFailedDetails(({ [id]: _, ...rest }) => rest);
+        } else {
+          setFailedDetails((prev) => ({ ...prev, [id]: true }));
         }
       }
     }
@@ -145,12 +150,12 @@ export default function DashboardScreen(): React.JSX.Element {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    const { newChanges } = await store.refreshAll();
+    const [{ newChanges }] = await Promise.all([store.refreshAll(), loadDetails()]);
     setLastRefresh(
       newChanges > 0 ? `${newChanges} new change(s). See Changes.` : 'Checked just now. No new changes.',
     );
     setRefreshing(false);
-  }, [store.refreshAll]);
+  }, [store.refreshAll, loadDetails]);
 
   const statusFor = (follow: FollowedService): string => {
     if (follow.source === 'direct') {
@@ -166,7 +171,9 @@ export default function DashboardScreen(): React.JSX.Element {
     }
     const detail = follow.serviceId !== null ? details[follow.serviceId] : undefined;
     if (!detail) {
-      return 'Loading…';
+      return follow.serviceId !== null && failedDetails[follow.serviceId]
+        ? "Couldn't load from ToS;DR · pull to retry"
+        : 'Loading…';
     }
     return aiSummaryLine(deriveAiLens(approvedPoints(detail)));
   };
