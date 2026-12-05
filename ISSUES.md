@@ -20,9 +20,9 @@ Running list of open problems. Add new ones as they're found; when one is fixed,
 - **Intermittent "couldn't reach the server"** (2026-11-24). Render's free plan sleeps after ~15 idle
   minutes; logs show 8 cold starts in 2 days. A request that arrives while it wakes can fail. The
   app doesn't retry; it could ping `/health` and retry once the server is up.
-- **ToS;DR case catalog 429 after a cold start** (2026-11-23 log: "Rating failed: ToS;DR case
-  catalog 429"). A restart empties the in-memory catalog, and refetching it can be rate-limited,
-  which fails the grade. Needs a retry with backoff, or a catalog copy bundled with the server.
+- **Fallback quotes can carry the wrong topic** (2026-12-04). When grading fails, the keyword
+  quotes are labelled by keyword match: on lifestance.com, a clause about "supervised training
+  programs in mental health" was shown under "AI training".
 
 ### Data and state
 - **First dashboard load can take ~25s with 10+ ToS;DR apps** (2026-12-04). ToS;DR allows about
@@ -50,6 +50,10 @@ Running list of open problems. Add new ones as they're found; when one is fixed,
   palette.
 
 ## Fixed
+- 2026-12-04: grades failed with "ToS;DR case catalog 429" (seen again on
+  lifestance.com). The server refetched the catalog after every restart and api.tosdr.org
+  rate-limited it. The catalog now ships with the server (`server/src/data/tosdr-cases.json`,
+  refresh with `node server/scripts/update-case-catalog.mjs`); grading no longer calls ToS;DR.
 - 2026-12-04 `1b96c55`: dashboard rows stuck on "Loading…" and red-flag/exposure totals too
   low, mostly on phones. ToS;DR answers 429 after ~5 uncached requests per 10s; failed loads
   returned null and were never retried. The client now queues requests, pauses on 429 and

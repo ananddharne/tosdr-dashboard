@@ -3,7 +3,7 @@
 // How it mirrors ToS;DR:
 //   1. Cases: the same case catalog ToS;DR curators use
 //      (GET https://api.tosdr.org/case/v2, ~270 cases, each good / neutral /
-//      bad / blocker). Cached in memory for a day.
+//      bad / blocker). A copy ships in src/data/tosdr-cases.json.
 //   2. Points: the model reads the service's own policy text and proposes
 //      (case, quote) pairs. Every quote is checked against the page text and
 //      dropped unless it appears there (whitespace, curly quotes and letter
@@ -17,9 +17,8 @@
 
 import { callModel, type ModelProvider, type ModelUsage } from './modelApi';
 import type { PolicyPage } from './policyPages';
+import bundledCatalog from './data/tosdr-cases.json';
 
-const TOSDR_API = 'https://api.tosdr.org';
-const CATALOG_TTL_MS = 24 * 60 * 60 * 1000;
 // Policy text sent to the model across all pages. Cutting policies short
 // made grades much worse in testing (bad clauses sit near the end), so the
 // default sends the full text. On a free-tier key, set
@@ -67,43 +66,12 @@ export interface EstimatedRating {
 
 // --- Case catalog -----------------------------------------------------------
 
-let catalog: { cases: TosdrCaseLite[]; fetchedAt: number } | null = null;
-
-async function fetchCasePage(page: number): Promise<{ cases: TosdrCaseLite[]; lastPage: number }> {
-  const res = await fetch(`${TOSDR_API}/case/v2?page=${page}`, { signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) {
-    throw new Error(`ToS;DR case catalog ${res.status}`);
-  }
-  const data = (await res.json()) as {
-    parameters?: { cases?: TosdrCaseLite[]; _page?: { end?: number } };
-  };
-  const cases = (data.parameters?.cases ?? []).map((c) => ({
-    id: c.id,
-    title: c.title,
-    description: (c.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 240),
-    classification: c.classification,
-  }));
-  return { cases, lastPage: data.parameters?._page?.end ?? page };
-}
-
+// A copy of ToS;DR's catalog ships with the server (src/data/tosdr-cases.json;
+// refresh with scripts/update-case-catalog.mjs). Fetching it live failed
+// grades: the server restarts often, and api.tosdr.org answers the refetch
+// with 429.
 export async function getCaseCatalog(): Promise<TosdrCaseLite[]> {
-  if (catalog && Date.now() - catalog.fetchedAt < CATALOG_TTL_MS) {
-    return catalog.cases;
-  }
-  try {
-    const first = await fetchCasePage(1);
-    const rest = await Promise.all(
-      Array.from({ length: Math.max(0, first.lastPage - 1) }, (_, i) => fetchCasePage(i + 2)),
-    );
-    const cases = [first, ...rest].flatMap((p) => p.cases).filter((c) => typeof c.id === 'number' && c.title);
-    catalog = { cases, fetchedAt: Date.now() };
-    return cases;
-  } catch (err) {
-    if (catalog) {
-      return catalog.cases; // stale beats nothing
-    }
-    throw err;
-  }
+  return bundledCatalog.cases;
 }
 
 // --- ToS;DR grade formula ---------------------------------------------------
