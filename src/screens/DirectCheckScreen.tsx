@@ -235,12 +235,12 @@ export default function DirectCheckScreen(): React.JSX.Element {
 
       {renderFollowButton(result.id, result.name, result.siteUrl, result.rating?.grade)}
 
-      {!result.rating && <BreachCard urls={[result.siteUrl]} />}
+      {!result.rating && <BreachCard name={result.name} urls={[result.siteUrl]} />}
 
       {result.rating && (
         <View style={styles.breakdown}>
           <RiskHero grade={result.rating.grade} findings={findingsFromDirect(result.rating)} estimated />
-          <BreachCard urls={[result.siteUrl]} />
+          <BreachCard name={result.name} urls={[result.siteUrl]} />
           {result.rating.points.length === 0 ? (
             <Note>No ToS;DR cases could be matched to the pages we read, so there's no grade.</Note>
           ) : (

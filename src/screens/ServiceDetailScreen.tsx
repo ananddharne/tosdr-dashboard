@@ -99,7 +99,7 @@ export default function ServiceDetailScreen(): React.JSX.Element {
 
       <RiskHero grade={detail.rating} findings={findings} />
 
-      <BreachCard urls={detail.urls} />
+      <BreachCard name={detail.name} urls={detail.urls} />
 
       <Breakdown
         findings={findings}

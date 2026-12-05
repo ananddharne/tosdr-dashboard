@@ -91,7 +91,7 @@ const stripHtml = (html: string) =>
 
 // "dominos.co.in" -> "dominos", "pizza.dominos.be" -> "dominos".
 const SECOND_LEVEL = new Set(['co', 'com', 'net', 'org', 'gov', 'ac', 'edu', 'ne', 'or']);
-function brandOf(domain: string): string {
+export function brandOf(domain: string): string {
   const parts = domain.split('.');
   if (parts.length >= 3 && SECOND_LEVEL.has(parts[parts.length - 2]) && parts[parts.length - 1].length === 2) {
     return parts[parts.length - 3];
@@ -143,8 +143,10 @@ function matchOf(breachDomain: string, domains: string[]): Breach['match'] | nul
   if (domains.some((d) => bd === d || bd.endsWith(`.${d}`))) {
     return 'exact';
   }
+  // Brand matching uses only the app's main site: apps can list many extra
+  // addresses (Google lists about.google, whose "brand" would be "about").
   const brand = brandOf(bd);
-  return brand.length >= MIN_BRAND && domains.some((d) => brandOf(d) === brand) ? 'brand' : null;
+  return brand.length >= MIN_BRAND && domains.length > 0 && brandOf(domains[0]) === brand ? 'brand' : null;
 }
 
 /**

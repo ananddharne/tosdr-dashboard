@@ -8,6 +8,8 @@
 //   POST /direct-check/pages — reads a site's privacy/terms pages and
 //   returns their text (see policyPages.ts), plus an estimated ToS;DR-style
 //   grade when a model key is set (see caseRating.ts).
+//   GET /news — recent breach and hack headlines from security news feeds
+//   (see newsFeeds.ts), for the app to match to the apps you follow.
 //   GET /health — liveness check, no key required.
 //
 // HOW TO GET A KEY
@@ -58,6 +60,7 @@ import { rateFromPolicy, type EstimatedRating } from './caseRating';
 import { RateLimiter } from './rateLimit';
 import { normalizeSite, readPolicyPages } from './policyPages';
 import { CheckCache } from './checkCache';
+import { getNews } from './newsFeeds';
 
 // --- Local .env loading (development convenience only) --------------------
 // Reads server/.env if present. Production hosts must set the variable in
@@ -334,6 +337,10 @@ const server = http.createServer((req, res) => {
     }
     if (req.method === 'GET' && req.url === '/health') {
       sendJson(res, 200, { ok: true, model: API_KEY === null ? null : MODEL, chat: API_KEY !== null });
+      return;
+    }
+    if (req.method === 'GET' && req.url === '/news') {
+      sendJson(res, 200, await getNews());
       return;
     }
     if (req.method === 'POST' && req.url === '/direct-check/pages') {

@@ -13,7 +13,8 @@ import { Button, Switch, ThemeToggle, useGhostPress, useRowPress, webInteractive
 import { AppGroup, AppRiskRow, BarCell, BarGrid, Card, CardTitle, RiskRing, SwipePages } from '../components/risk';
 import { logoForFollow } from '../utils/logos';
 import { fetchBreaches, type BreachReport } from '../api/breaches';
-import { BreachedAppsCard } from '../components/breaches';
+import { BreachedAppsCard, useNewsFeed, type AppNews } from '../components/breaches';
+import { newsFor, newsTerms } from '../api/news';
 import { hairline, makeStyles, radius, size, space, type, useTheme } from '../theme';
 import type { FollowedService } from '../services/storage';
 
@@ -116,6 +117,26 @@ export default function DashboardScreen(): React.JSX.Element {
     },
     [details, store.directChecks],
   );
+
+  // Headlines naming any of your apps, newest first; a story naming two apps
+  // is listed once, under the first.
+  const feed = useNewsFeed();
+  const appNews = useMemo((): AppNews[] => {
+    if (feed.status !== 'ok') {
+      return [];
+    }
+    const seen = new Set<string>();
+    const out: AppNews[] = [];
+    for (const follow of store.follows) {
+      for (const item of newsFor(feed.items, newsTerms(follow.name, urlsFor(follow) ?? []))) {
+        if (!seen.has(item.link)) {
+          seen.add(item.link);
+          out.push({ item, appName: follow.name });
+        }
+      }
+    }
+    return out.sort((a, b) => b.item.published.localeCompare(a.item.published));
+  }, [feed, store.follows, urlsFor]);
 
   const [breaches, setBreaches] = useState<Record<string, BreachReport>>({});
   useEffect(() => {
@@ -255,6 +276,7 @@ export default function DashboardScreen(): React.JSX.Element {
           </Card>
 
           <BreachedAppsCard
+            news={appNews}
             checked={store.follows.filter((f) => breaches[followKey(f)] !== undefined).length}
             apps={store.follows
               .filter((f) => breaches[followKey(f)] !== undefined)

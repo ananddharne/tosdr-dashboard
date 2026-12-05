@@ -25,6 +25,11 @@ Running list of open problems. Add new ones as they're found; when one is fixed,
   programs in mental health" was shown under "AI training".
 
 ### Data and state
+- **News coverage is thin and approximate** (2026-12-04). "In the news" uses three security sites'
+  RSS feeds (DataBreaches.net about a month back, The Record and Krebs only their latest stories),
+  so most apps show none. A match only means the headline names the app (Google appears as the
+  one reporting an attack, too). The story pool is in memory and is rebuilt on every server
+  restart. Google News search gives far better coverage but isn't an official API.
 - **First dashboard load can take ~25s with 10+ ToS;DR apps** (2026-12-04). ToS;DR allows about
   5 uncached requests per 10s, so rows fill in a few at a time. Fix: save each service's detail
   (trimmed to the fields used) in storage and show it at once, refreshing in the background.
@@ -46,14 +51,29 @@ Running list of open problems. Add new ones as they're found; when one is fixed,
 - **No spend cap** on the Gemini key yet. Set a budget in Google Cloud billing.
 - **Server endpoints are public**: anyone can trigger paid checks; only a per-IP rate limit
   (10 checks/min) protects it. Add an access code before sharing the URL widely.
+- **Rate limit can be bypassed** (2026-12-04). `clientIp` trusts the first `X-Forwarded-For`
+  entry, which the caller writes; a new fake IP per request skips the limit. Use the
+  rightmost entry (the one Render adds). There is also no global daily cap on graded checks.
+- **`fresh: true` skips the shared cache** (2026-12-04): any caller can pay for a re-grade of
+  the same site over and over. Allow it at most once per site per day, or require the access code.
+- **No limit on concurrent headless Chrome checks** (2026-12-04). A few checks that need
+  rendering at the same time can exhaust 512 MB; a crash also empties the memory cache.
+  Queue rendering (1–2 at a time).
+- **Cache keeps only 40 sites** (2026-12-04) and stores full policy text; with more users,
+  results get evicted and paid for again. Store the rating plus trimmed pages, keep more entries.
+- **Private-address check only covers literal IPs** (2026-12-04): a DNS name that resolves to
+  a private or metadata address is still fetched, and headless Chrome has no check at all.
 - **"Clause" design system page still has the old colours**; the app uses the muted Option B
   palette.
 
 ## Fixed
-- 2026-12-04: grades failed with "ToS;DR case catalog 429" (seen again on
+- 2026-12-04 (uncommitted): grades failed with "ToS;DR case catalog 429" (seen again on
   lifestance.com). The server refetched the catalog after every restart and api.tosdr.org
   rate-limited it. The catalog now ships with the server (`server/src/data/tosdr-cases.json`,
   refresh with `node server/scripts/update-case-catalog.mjs`); grading no longer calls ToS;DR.
+- 2026-12-04 (uncommitted): after following an app on Add apps nothing happened, with no way
+  to see it or get back. Result rows now open the app's details, and following shows an
+  "Added … to your apps" bar with View and Done.
 - 2026-12-04 `1b96c55`: dashboard rows stuck on "Loading…" and red-flag/exposure totals too
   low, mostly on phones. ToS;DR answers 429 after ~5 uncached requests per 10s; failed loads
   returned null and were never retried. The client now queues requests, pauses on 429 and
