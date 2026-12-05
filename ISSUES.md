@@ -50,7 +50,7 @@ Running list of open problems. Add new ones as they're found; when one is fixed,
   palette.
 
 ## Fixed
-- 2026-12-04 `247ece9`: dashboard rows stuck on "Loading…" and red-flag/exposure totals too
+- 2026-12-04 `1b96c55`: dashboard rows stuck on "Loading…" and red-flag/exposure totals too
   low, mostly on phones. ToS;DR answers 429 after ~5 uncached requests per 10s; failed loads
   returned null and were never retried. The client now queues requests, pauses on 429 and
   retries, shares duplicate requests; rows that still fail say "pull to retry".
